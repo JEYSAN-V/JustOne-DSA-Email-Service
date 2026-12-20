@@ -1,0 +1,5 @@
+python-dotenv
+requests
+pymongo
+bleach
+beautifulsoup4

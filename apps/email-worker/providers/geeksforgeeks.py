@@ -6,6 +6,17 @@ from bs4 import BeautifulSoup
 from .http import build_session, get_request_timeout
 
 GFG_POTD_API = "https://practiceapi.geeksforgeeks.org/api/vr/problems-of-day/problem/today/"
+DEFAULT_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Origin": "https://www.geeksforgeeks.org",
+    "Referer": "https://www.geeksforgeeks.org/",
+}
 
 http_session = build_session(allowed_methods=("GET",))
 
@@ -23,7 +34,11 @@ def extract_slug_from_url(url):
 
 
 def fetch_potd():
-    res = http_session.get(GFG_POTD_API, timeout=get_request_timeout())
+    res = http_session.get(
+        GFG_POTD_API,
+        headers=DEFAULT_HEADERS,
+        timeout=get_request_timeout(),
+    )
     res.raise_for_status()
 
     data = res.json()
@@ -36,8 +51,8 @@ def fetch_problem(slug):
     problem_url = f"https://www.geeksforgeeks.org/problems/{slug}/1"
 
     headers = {
-        "User-Agent": "Mozilla/5.0",
-        "Accept-Language": "en-US,en;q=0.9",
+        **DEFAULT_HEADERS,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     }
 
     res = http_session.get(problem_url, headers=headers, timeout=get_request_timeout())

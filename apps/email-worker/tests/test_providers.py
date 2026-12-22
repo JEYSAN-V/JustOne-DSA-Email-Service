@@ -101,11 +101,19 @@ def test_geeksforgeeks_get_potd_problem_fetches_and_parses(monkeypatch):
             fake_response(text=gfg_problem_html()),
         ]
     )
-    monkeypatch.setattr(
-        geeksforgeeks.http_session, "get", lambda *args, **kwargs: next(responses)
-    )
+    calls = []
+
+    def fake_get(*args, **kwargs):
+        calls.append((args, kwargs))
+        return next(responses)
+
+    monkeypatch.setattr(geeksforgeeks.http_session, "get", fake_get)
 
     problem = geeksforgeeks.get_potd_problem()
+
+    assert len(calls) == 2
+    assert all(call[1].get("headers", {}).get("User-Agent") for call in calls)
+    assert calls[0][1]["headers"].get("Referer") == "https://www.geeksforgeeks.org/"
 
     assert problem == {
         "title": "Two Sum",

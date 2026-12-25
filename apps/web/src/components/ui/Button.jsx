@@ -1,32 +1,44 @@
+import { SpinnerIcon } from "./Icons";
+
 const Button = ({
   children,
   variant = "primary",
+  size = "md",
   onClick,
   type = "button",
   disabled = false,
+  loading = false,
   className = "",
   ...props
 }) => {
   const baseStyles =
-    "px-6 py-3 rounded-lg font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2";
+    "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.99] disabled:opacity-55 disabled:cursor-not-allowed disabled:active:scale-100 cursor-pointer whitespace-nowrap";
+
+  const sizes = {
+    sm: "px-3.5 py-2 text-sm",
+    md: "px-5 py-2.5 text-sm",
+    lg: "px-6 py-3 text-base",
+  };
 
   const variants = {
     primary:
-      "bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 shadow-md hover:shadow-lg focus:ring-blue-500",
+      "bg-accent text-white hover:bg-accent-hover shadow-[0_1px_2px_rgba(15,23,42,0.12)]",
     secondary:
-      "bg-gray-200 text-gray-800 hover:bg-gray-300 active:bg-gray-400 shadow-sm hover:shadow-md focus:ring-gray-400",
+      "bg-white text-ink border border-line-strong hover:bg-surface-subtle hover:border-slate-400 shadow-[0_1px_2px_rgba(15,23,42,0.04)]",
     ghost:
-      "bg-transparent text-gray-700 hover:bg-gray-100 active:bg-gray-200 focus:ring-gray-300",
+      "bg-transparent text-ink-secondary hover:text-ink hover:bg-surface-subtle",
+    dark: "bg-ink text-white hover:bg-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.16)]",
   };
 
   return (
     <button
       type={type}
       onClick={onClick}
-      disabled={disabled}
-      className={`${baseStyles} ${variants[variant]} ${className}`}
+      disabled={disabled || loading}
+      className={`${baseStyles} ${sizes[size]} ${variants[variant]} ${className}`}
       {...props}
     >
+      {loading && <SpinnerIcon className="h-4 w-4 shrink-0" />}
       {children}
     </button>
   );

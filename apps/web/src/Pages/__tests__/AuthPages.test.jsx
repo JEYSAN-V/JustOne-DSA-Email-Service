@@ -44,7 +44,7 @@ describe("authentication pages", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
 
-    expect(screen.getByText("Passwords do not match")).toBeInTheDocument();
+    expect(screen.getAllByText("Passwords do not match").length).toBeGreaterThanOrEqual(1);
     expect(fetch).not.toHaveBeenCalled();
   });
 

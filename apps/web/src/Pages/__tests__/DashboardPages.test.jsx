@@ -76,6 +76,8 @@ describe("home page", () => {
     fireEvent.click(pauseToggle);
 
     await waitFor(() => expect(pauseToggle).toBeChecked());
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(screen.getByText("Paused")).toBeInTheDocument();
     expect(fetch).toHaveBeenLastCalledWith(
       expect.stringContaining("/api/user/me"),
       expect.objectContaining({
@@ -83,6 +85,44 @@ describe("home page", () => {
         body: JSON.stringify({ paused: true }),
       }),
     );
+  });
+
+  it("renders lastSent delivery timestamps when present", async () => {
+    window.localStorage.setItem("token", "test-token");
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        user: {
+          id: "user-1",
+          email: "learner@example.com",
+          paused: false,
+          authProvider: "google",
+          providers: ["google"],
+          schedule: "06:30 IST",
+          lastSent: {
+            leetcode: "2026-12-24T01:00:00.000Z",
+            gfg: null,
+          },
+        },
+      }),
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/home"]}>
+        <Routes>
+          <Route path="/home" element={<Home />} />
+          <Route path="/login" element={<p>Login destination</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Last sent/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Scheduled for the next 6:30 AM IST run/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Google")).toBeInTheDocument();
+    expect(screen.getByText("Active")).toBeInTheDocument();
   });
 
   it("clears the stored session and redirects on 401", async () => {

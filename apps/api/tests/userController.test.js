@@ -65,6 +65,9 @@ test('getMe returns user profile and fixed daily schedule', async (t) => {
     _id: 'user-123',
     email: 'learner@example.com',
     paused: false,
+    authProvider: 'google',
+    providers: ['google'],
+    emailVerified: true,
     lastSent: { leetcode: null, gfg: null },
   }));
   const res = createResponse();
@@ -76,6 +79,9 @@ test('getMe returns user profile and fixed daily schedule', async (t) => {
     id: 'user-123',
     email: 'learner@example.com',
     paused: false,
+    authProvider: 'google',
+    providers: ['google'],
+    emailVerified: true,
     platforms: ['leetcode', 'gfg'],
     schedule: '06:30 IST',
     lastSent: { leetcode: null, gfg: null },

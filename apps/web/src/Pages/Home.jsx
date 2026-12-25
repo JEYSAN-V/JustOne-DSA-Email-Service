@@ -1,9 +1,49 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import Button from '../components/ui/Button';
-import Card from '../components/ui/Card';
-import ThemeToggle from '../components/ui/ThemeToggle';
-import { apiFetch } from '../config/api';
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import Alert from "../components/ui/Alert";
+import StatusPill from "../components/ui/Badge";
+import Button from "../components/ui/Button";
+import Card from "../components/ui/Card";
+import {
+  CheckCircleIcon,
+  ClockIcon,
+  LogOutIcon,
+  MailIcon,
+} from "../components/ui/Icons";
+import Logo from "../components/ui/Logo";
+import { apiFetch, clearSession, getStoredToken } from "../config/api";
+
+const formatLastSent = (isoDate) => {
+  if (!isoDate) return "Scheduled for the next 6:30 AM IST run";
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return "Scheduled for the next 6:30 AM IST run";
+  }
+
+  try {
+    const formatted = new Intl.DateTimeFormat("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Kolkata",
+    }).format(parsed);
+    return `Last sent ${formatted} IST`;
+  } catch {
+    return `Last sent ${parsed.toLocaleString()}`;
+  }
+};
+
+const formatAuthMethod = (profile) => {
+  const providers = Array.isArray(profile?.providers)
+    ? profile.providers
+    : [profile?.authProvider || "local"];
+  if (providers.includes("google") && providers.includes("local")) {
+    return "Google and email";
+  }
+  if (providers.includes("google")) {
+    return "Google";
+  }
+  return "Email";
+};
 
 const Home = () => {
   const navigate = useNavigate();
@@ -11,12 +51,14 @@ const Home = () => {
   const [emailRemindersPaused, setEmailRemindersPaused] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingPause, setSavingPause] = useState(false);
-  const [error, setError] = useState('');
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [error, setError] = useState("");
+  const savedTimerRef = useRef(null);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     if (!token) {
-      navigate('/login');
+      navigate("/login");
       return;
     }
 
@@ -24,18 +66,18 @@ const Home = () => {
     const loadProfile = async () => {
       try {
         setLoading(true);
-        setError('');
-        const data = await apiFetch('/api/user/me');
+        setError("");
+        const data = await apiFetch("/api/user/me");
         if (cancelled) return;
         setProfile(data.user);
         setEmailRemindersPaused(Boolean(data.user?.paused));
       } catch (err) {
         if (cancelled) return;
         if (err.status === 401) {
-          navigate('/login');
+          navigate("/login");
           return;
         }
-        setError(err.message || 'Unable to load your profile');
+        setError(err.message || "Unable to load your profile");
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -46,125 +88,208 @@ const Home = () => {
     loadProfile();
     return () => {
       cancelled = true;
+      if (savedTimerRef.current) {
+        clearTimeout(savedTimerRef.current);
+      }
     };
   }, [navigate]);
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    navigate('/login');
+    clearSession();
+    navigate("/login");
   };
 
   const handleTogglePause = async (nextPaused) => {
     const previous = emailRemindersPaused;
     setEmailRemindersPaused(nextPaused);
     setSavingPause(true);
-    setError('');
+    setSavedNotice(false);
+    setError("");
 
     try {
-      const data = await apiFetch('/api/user/me', {
-        method: 'PATCH',
+      const data = await apiFetch("/api/user/me", {
+        method: "PATCH",
         body: JSON.stringify({ paused: nextPaused }),
       });
       setProfile(data.user);
       setEmailRemindersPaused(Boolean(data.user?.paused));
+      setSavedNotice(true);
+      if (savedTimerRef.current) {
+        clearTimeout(savedTimerRef.current);
+      }
+      savedTimerRef.current = setTimeout(() => setSavedNotice(false), 2500);
     } catch (err) {
       setEmailRemindersPaused(previous);
       if (err.status === 401) {
-        navigate('/login');
+        navigate("/login");
         return;
       }
-      setError(err.message || 'Failed to update reminder status');
+      setError(err.message || "Failed to update reminder status");
     } finally {
       setSavingPause(false);
     }
   };
 
-  return (
-    <div className="min-h-screen bg-linear-to-br from-blue-50 via-white to-purple-50 transition-colors duration-300">
-      <header className="bg-white border-b border-gray-100 shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          {/* Logo */}
-          <div className="flex items-center gap-2">
-            <div className="h-10 w-10 rounded-xl bg-linear-to-br from-blue-400 to-purple-400 shadow-md" />
-            <span className="text-xl font-bold text-gray-800">
-              Just<span className="text-blue-500">One</span>
-            </span>
-          </div>
+  const platforms = [
+    {
+      key: "leetcode",
+      name: "LeetCode",
+      description: "Daily problem statement, examples, and direct link.",
+      lastSent: profile?.lastSent?.leetcode,
+    },
+    {
+      key: "gfg",
+      name: "GeeksforGeeks",
+      description: "Problem of the day with constraints and complexities.",
+      lastSent: profile?.lastSent?.gfg,
+    },
+  ];
 
-          {/* Actions */}
+  return (
+    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
+      {/* Header */}
+      <header className="sticky top-0 z-20 bg-surface/90 backdrop-blur-md border-b border-line">
+        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+          <Logo to="/home" size="md" />
           <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <Button variant="secondary" onClick={handleLogout}>
+            {profile?.email && (
+              <span className="hidden sm:inline text-sm text-ink-secondary truncate max-w-[240px]">
+                {profile.email}
+              </span>
+            )}
+            <Button variant="secondary" size="sm" onClick={handleLogout}>
+              <LogOutIcon className="h-4 w-4" />
               Logout
             </Button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-6 py-12">
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-gray-800 mb-2">Hi 👋</h1>
-          <p className="text-gray-600">
-            {profile?.email
-              ? `Signed in as ${profile.email}. Here's your daily update.`
-              : "Welcome back! Here's your daily update."}
-          </p>
+      {/* Main Content */}
+      <main className="flex-1 w-full max-w-5xl mx-auto px-6 py-10 sm:py-12">
+        {/* Heading Row */}
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-8 border-b border-line">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-3xl font-bold tracking-[-0.03em] text-ink">
+              Your daily digest
+            </h1>
+            {loading ? (
+              <div
+                className="h-5 w-72 max-w-full rounded bg-slate-200/80 animate-pulse"
+                aria-hidden="true"
+              />
+            ) : (
+              <p className="text-base text-ink-secondary">
+                {profile?.email
+                  ? `Signed in as ${profile.email}. Here is your delivery status.`
+                  : "Manage your morning coding email delivery."}
+              </p>
+            )}
+          </div>
+
+          {!loading && profile && (
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <StatusPill
+                tone={emailRemindersPaused ? "paused" : "active"}
+                showDot
+              >
+                {emailRemindersPaused ? "Paused" : "Active"}
+              </StatusPill>
+              <StatusPill tone="neutral">
+                {formatAuthMethod(profile)}
+              </StatusPill>
+            </div>
+          )}
         </div>
 
         {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-800 text-sm">
+          <Alert variant="error" className="mt-6">
             {error}
-          </div>
+          </Alert>
         )}
 
-        <Card className="mb-6">
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-xl font-semibold text-gray-800 mb-2">
-                Daily Delivery Platforms
-              </h2>
-              <div className="flex flex-wrap gap-2">
-                <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium border border-blue-200">
-                  LeetCode
-                </span>
-                <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-sm font-medium border border-emerald-200">
-                  GeeksforGeeks
-                </span>
+        {/* Delivery Summary & Platforms */}
+        <section className="mt-8 space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {platforms.map((platform) => (
+              <Card key={platform.key} className="flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="text-lg font-semibold text-ink">
+                      {platform.name}
+                    </h2>
+                    <MailIcon className="h-4 w-4 text-ink-muted shrink-0" />
+                  </div>
+                  <p className="text-sm text-ink-secondary leading-relaxed">
+                    {platform.description}
+                  </p>
+                </div>
+
+                <div className="pt-4 border-t border-line">
+                  {loading ? (
+                    <div
+                      className="h-4 w-48 rounded bg-slate-200/80 animate-pulse"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <p className="text-sm text-ink-secondary tabular-nums">
+                      {emailRemindersPaused
+                        ? "Delivery paused"
+                        : formatLastSent(platform.lastSent)}
+                    </p>
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          {/* Schedule Card */}
+          <Card className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <ClockIcon className="h-5 w-5 text-accent mt-0.5 shrink-0" />
+              <div className="space-y-1">
+                <p className="text-base font-medium text-ink">
+                  {emailRemindersPaused
+                    ? "Daily email reminders are currently paused."
+                    : "Your daily LeetCode and GeeksforGeeks problems arrive automatically every morning."}
+                </p>
+                <p className="text-sm text-ink-secondary tabular-nums">
+                  Delivery schedule:{" "}
+                  <span className="font-medium text-ink">
+                    Daily at 6:30 AM IST
+                  </span>
+                </p>
               </div>
             </div>
+          </Card>
 
-            <div className="pt-4 border-t border-gray-100">
-              <p className="text-gray-600">
-                {emailRemindersPaused
-                  ? 'Daily email reminders are currently paused.'
-                  : 'Your daily LeetCode and GeeksforGeeks problems arrive automatically every morning.'}
-              </p>
-              <p className="text-sm text-gray-500 mt-2">
-                Delivery schedule:{' '}
-                <span className="font-medium text-gray-700">
-                  Daily at 6:30 AM IST
+          {/* Settings Card */}
+          <Card padded={false} className="overflow-hidden">
+            <div className="px-6 py-4 border-b border-line flex items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-ink">Settings</h2>
+              {savedNotice && (
+                <span
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700"
+                  role="status"
+                >
+                  <CheckCircleIcon className="h-4 w-4" />
+                  Saved
                 </span>
-              </p>
+              )}
             </div>
-          </div>
-        </Card>
 
-        <Card>
-          <div className="space-y-6">
-            <h2 className="text-xl font-semibold text-gray-800">Settings</h2>
-
-            <div className="flex items-center justify-between py-3">
-              <div>
-                <p className="font-medium text-gray-800">
+            <div className="px-6 py-5 flex items-center justify-between gap-6">
+              <div className="space-y-1">
+                <p className="text-base font-medium text-ink">
                   Pause Email Reminders
                 </p>
-                <p className="text-sm text-gray-500">
-                  Temporarily stop receiving daily problems
+                <p className="text-sm text-ink-secondary">
+                  Temporarily stop receiving daily problems. Your account stays
+                  ready whenever you want to resume.
                 </p>
               </div>
 
-              <label className="relative inline-flex items-center cursor-pointer">
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
                 <input
                   type="checkbox"
                   aria-label="Pause Email Reminders"
@@ -173,11 +298,11 @@ const Home = () => {
                   onChange={(e) => handleTogglePause(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-gray-200 rounded-full peer peer-checked:bg-blue-500 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-full peer-disabled:opacity-50" />
+                <div className="w-11 h-6 bg-slate-300 rounded-full transition-colors duration-150 peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-disabled:opacity-50 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:bg-white after:rounded-full after:shadow-xs after:transition-transform after:duration-150 peer-checked:after:translate-x-5" />
               </label>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </section>
       </main>
     </div>
   );

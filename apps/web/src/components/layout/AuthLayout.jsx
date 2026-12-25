@@ -1,74 +1,111 @@
 import { Link } from "react-router-dom";
-import ThemeToggle from "../ui/ThemeToggle";
+import Logo from "../ui/Logo";
 
 const AuthLayout = ({
   title,
   subtitle,
+  panelTitle = "A calm start to daily problem solving.",
+  panelSubtitle = "One LeetCode and one GeeksforGeeks problem delivered every morning at 6:30 AM IST. Pause anytime.",
   children,
   footerText,
   footerLinkText,
   footerLinkTo,
 }) => {
   return (
-    <div className="min-h-screen h-screen bg-linear-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-4 transition-colors duration-300">
-      <div className="w-full max-w-5xl grid md:grid-cols-2 gap-0 rounded-2xl overflow-hidden shadow-2xl h-full">
-        {/* Left Side - Image / Branding */}
-        <div className="hidden md:flex relative overflow-hidden bg-linear-to-br from-blue-500 via-purple-500 to-pink-500 min-h-screen">
+    <div className="min-h-dvh bg-canvas flex items-center justify-center p-4 sm:p-6 lg:p-10">
+      <div className="w-full max-w-5xl grid md:grid-cols-12 rounded-3xl overflow-hidden bg-surface border border-line shadow-[0_18px_50px_-24px_rgba(15,23,42,0.22)]">
+        {/* Left panel - Image & branding (desktop) */}
+        <aside className="hidden md:flex md:col-span-5 flex-col justify-between p-10 bg-ink text-white relative overflow-hidden">
           <img
             src="/authIMG.jpg"
-            alt="Coding workspace"
-            className="object-cover w-full h-full opacity-90"
+            alt="Minimal coding workspace with laptop and coffee"
+            className="absolute inset-0 h-full w-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/40 to-transparent" />
-          <div className="absolute bottom-10 left-10 right-10 text-white z-10">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="h-12 w-12 rounded-xl bg-white/20 backdrop-blur-sm shadow-lg" />
-              <span className="text-3xl font-bold">
-                Just<span className="text-blue-300">One</span>
-              </span>
-            </div>
-            <h2 className="text-4xl font-bold mb-3">Welcome Back!</h2>
-            <p className="text-lg opacity-90 leading-relaxed">
-              One problem a day. No pressure. Build your coding habit with
-              consistency.
-            </p>
-          </div>
-        </div>
+          <div
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/65 to-slate-950/45"
+            aria-hidden="true"
+          />
 
-        {/* Right Side - Form */}
-        <div className="w-full flex justify-center items-center p-8 bg-white transition-colors duration-300 min-h-screen">
-          <div className="w-full max-w-md">
-            <div className="mb-8 text-center md:text-left">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <div className="h-10 w-10 rounded-xl bg-linear-to-br from-blue-400 to-purple-400 shadow-md" />
-                  <span className="text-2xl font-bold text-gray-800">
-                    Just<span className="text-blue-500">One</span>
+          <div className="relative z-10">
+            <Logo to="/" tone="light" size="lg" />
+          </div>
+
+          <div className="relative z-10 space-y-6 my-10">
+            <div className="space-y-3">
+              <h2 className="font-display text-3xl font-bold tracking-[-0.03em] leading-[1.15] text-white">
+                {panelTitle}
+              </h2>
+              <p className="text-sm text-slate-200 leading-relaxed max-w-[34ch]">
+                {panelSubtitle}
+              </p>
+            </div>
+
+            {/* Quiet morning digest preview */}
+            <div className="rounded-2xl bg-slate-950/55 backdrop-blur-md border border-white/15 p-5 space-y-4">
+              <div className="flex items-center justify-between text-sm text-slate-200 tabular-nums">
+                <span className="font-medium text-white">Morning digest</span>
+                <span>06:30 IST</span>
+              </div>
+              <div className="border-t border-white/15 pt-4 space-y-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm font-medium text-white">
+                    LeetCode
+                  </span>
+                  <span className="text-sm text-slate-200">
+                    Longest Substring
                   </span>
                 </div>
-                <ThemeToggle />
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm font-medium text-white">
+                    GeeksforGeeks
+                  </span>
+                  <span className="text-sm text-slate-200">
+                    Minimum Platforms
+                  </span>
+                </div>
               </div>
-              <h2 className="text-3xl font-bold text-gray-900 mb-2">{title}</h2>
-              {subtitle && <p className="text-gray-600 text-sm">{subtitle}</p>}
+            </div>
+          </div>
+
+          <p className="relative z-10 text-sm text-slate-300">
+            Built for steady daily progress.
+          </p>
+        </aside>
+
+        {/* Right panel - Auth form */}
+        <main className="md:col-span-7 min-w-0 flex flex-col justify-center px-6 py-10 sm:px-12 sm:py-12 bg-surface">
+          <div className="w-full max-w-sm mx-auto min-w-0">
+            <div className="mb-8">
+              <div className="mb-6 md:hidden">
+                <Logo to="/" />
+              </div>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.03em] text-ink">
+                {title}
+              </h1>
+              {subtitle && (
+                <p className="mt-2 text-sm text-ink-secondary leading-relaxed">
+                  {subtitle}
+                </p>
+              )}
             </div>
 
             {children}
 
             {footerText && (
-              <div className="text-center mt-6 text-sm">
-                <span className="text-gray-600">{footerText} </span>
+              <p className="mt-7 text-center text-sm text-ink-secondary">
+                {footerText}{" "}
                 {footerLinkTo && (
                   <Link
                     to={footerLinkTo}
-                    className="text-blue-600 hover:text-blue-700 font-semibold transition-colors"
+                    className="font-medium text-accent hover:text-accent-hover transition-colors duration-150"
                   >
                     {footerLinkText}
                   </Link>
                 )}
-              </div>
+              </p>
             )}
           </div>
-        </div>
+        </main>
       </div>
     </div>
   );

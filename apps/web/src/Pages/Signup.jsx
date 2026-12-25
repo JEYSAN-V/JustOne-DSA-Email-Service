@@ -1,8 +1,12 @@
-import { GoogleLogin } from "@react-oauth/google";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AuthLayout from "../components/layout/AuthLayout";
-import { apiUrl } from "../config/api";
+import Alert from "../components/ui/Alert";
+import Button from "../components/ui/Button";
+import GoogleAuthButton from "../components/ui/GoogleAuthButton";
+import { SpinnerIcon } from "../components/ui/Icons";
+import Input from "../components/ui/Input";
+import { apiFetch, saveSession } from "../config/api";
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
@@ -12,24 +16,29 @@ const Signup = () => {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const navigate = useNavigate();
 
+  const isBusy = loading || googleLoading;
+  const passwordsMismatch =
+    confirmPassword.length > 0 && password !== confirmPassword;
+
   const handleGoogleSuccess = async (credentialResponse) => {
+    setError("");
+    setGoogleLoading(true);
+
     try {
-      setError("");
-      const response = await fetch(apiUrl("/api/auth/google"), {
+      const data = await apiFetch("/api/auth/google", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: credentialResponse.credential }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Google Signup Failed");
 
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      saveSession(data);
       navigate("/home");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Google signup failed. Please try again.");
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -45,23 +54,15 @@ const Signup = () => {
     setLoading(true);
 
     try {
-      const response = await fetch(apiUrl("/api/auth/signup"), {
+      const data = await apiFetch("/api/auth/signup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Signup failed");
-      }
-
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      saveSession(data);
       navigate("/home");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Signup failed");
     } finally {
       setLoading(false);
     }
@@ -70,45 +71,44 @@ const Signup = () => {
   return (
     <AuthLayout
       title="Create an account"
-      subtitle="Sign up to start receiving your daily coding problem."
+      subtitle="Start receiving your daily coding problems every morning."
+      panelTitle="Build a daily coding habit."
+      panelSubtitle="Sign up once and receive LeetCode and GeeksforGeeks problems straight to your inbox at 6:30 AM IST."
       footerText="Already have an account?"
-      footerLinkText="Login"
+      footerLinkText="Log in"
       footerLinkTo="/login"
     >
       {error && (
-        <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="stroke-red-600 shrink-0 h-5 w-5 mt-0.5"
-            fill="none"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
-          <span className="text-red-800 text-sm">{error}</span>
-        </div>
+        <Alert variant="error" className="mb-5">
+          {error}
+        </Alert>
       )}
 
       {GOOGLE_CLIENT_ID && (
         <>
-          <div className="flex justify-center mb-6">
-            <GoogleLogin
+          <div className="mb-5">
+            <GoogleAuthButton
               onSuccess={handleGoogleSuccess}
-              onError={() => setError("Google signup failed. Please try again.")}
+              onError={() =>
+                setError("Google signup failed. Please try again.")
+              }
+              text="signup_with"
+              disabled={isBusy}
             />
+            {googleLoading && (
+              <p className="mt-2.5 flex items-center justify-center gap-2 text-sm text-ink-secondary">
+                <SpinnerIcon className="h-3.5 w-3.5" />
+                Creating your account with Google...
+              </p>
+            )}
           </div>
 
-          <div className="relative mb-6">
+          <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-200"></div>
+              <div className="w-full border-t border-line" />
             </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-white px-2 text-gray-500">
+            <div className="relative flex justify-center text-sm">
+              <span className="bg-surface px-3 text-ink-muted">
                 Or continue with email
               </span>
             </div>
@@ -116,58 +116,54 @@ const Signup = () => {
         </>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700">
-            Email
-          </label>
-          <input
-            type="email"
-            placeholder="you@example.com"
-            className="w-full px-4 py-3 border border-gray-200 bg-white text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700">
-            Password
-          </label>
-          <input
-            type="password"
-            placeholder="At least 6 characters"
-            className="w-full px-4 py-3 border border-gray-200 bg-white text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={6}
-          />
-          <p className="text-xs text-gray-500">
-            Must be at least 6 characters long
-          </p>
-        </div>
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700">
-            Confirm Password
-          </label>
-          <input
-            type="password"
-            placeholder="Re-enter your password"
-            className="w-full px-4 py-3 border border-gray-200 bg-white text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            required
-            minLength={6}
-          />
-        </div>
-        <button
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          label="Email"
+          type="email"
+          name="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          disabled={isBusy}
+          required
+        />
+        <Input
+          label="Password"
+          type="password"
+          name="password"
+          autoComplete="new-password"
+          placeholder="At least 6 characters"
+          hint="Must be at least 6 characters long."
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={isBusy}
+          required
+          minLength={6}
+        />
+        <Input
+          label="Confirm password"
+          type="password"
+          name="confirmPassword"
+          autoComplete="new-password"
+          placeholder="Re-enter your password"
+          error={passwordsMismatch ? "Passwords do not match" : undefined}
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          disabled={isBusy}
+          required
+          minLength={6}
+        />
+        <Button
           type="submit"
-          className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          disabled={loading}
+          variant="primary"
+          size="lg"
+          loading={loading}
+          disabled={isBusy}
+          className="w-full mt-2"
         >
           {loading ? "Creating account..." : "Create Account"}
-        </button>
+        </Button>
       </form>
     </AuthLayout>
   );

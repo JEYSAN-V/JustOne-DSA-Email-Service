@@ -1,8 +1,12 @@
-import { GoogleLogin } from "@react-oauth/google";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AuthLayout from "../components/layout/AuthLayout";
-import { apiUrl } from "../config/api";
+import Alert from "../components/ui/Alert";
+import Button from "../components/ui/Button";
+import GoogleAuthButton from "../components/ui/GoogleAuthButton";
+import { SpinnerIcon } from "../components/ui/Icons";
+import Input from "../components/ui/Input";
+import { apiFetch, saveSession } from "../config/api";
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
@@ -11,24 +15,27 @@ const Login = () => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const navigate = useNavigate();
 
+  const isBusy = loading || googleLoading;
+
   const handleGoogleSuccess = async (credentialResponse) => {
+    setError("");
+    setGoogleLoading(true);
+
     try {
-      setError("");
-      const response = await fetch(apiUrl("/api/auth/google"), {
+      const data = await apiFetch("/api/auth/google", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: credentialResponse.credential }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Google Login Failed");
 
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      saveSession(data);
       navigate("/home");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Google login failed. Please try again.");
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -38,23 +45,15 @@ const Login = () => {
     setLoading(true);
 
     try {
-      const response = await fetch(apiUrl("/api/auth/login"), {
+      const data = await apiFetch("/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Login failed");
-      }
-
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      saveSession(data);
       navigate("/home");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Login failed");
     } finally {
       setLoading(false);
     }
@@ -62,46 +61,45 @@ const Login = () => {
 
   return (
     <AuthLayout
-      title="Welcome Back"
-      subtitle="Log in to continue your daily coding journey."
+      title="Welcome back"
+      subtitle="Log in to manage your daily coding emails."
+      panelTitle="Pick up right where you left off."
+      panelSubtitle="Check your morning LeetCode and GeeksforGeeks delivery status or pause reminders anytime."
       footerText="Don't have an account?"
       footerLinkText="Sign up"
       footerLinkTo="/signup"
     >
       {error && (
-        <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="stroke-red-600 shrink-0 h-5 w-5 mt-0.5"
-            fill="none"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
-          <span className="text-red-800 text-sm">{error}</span>
-        </div>
+        <Alert variant="error" className="mb-5">
+          {error}
+        </Alert>
       )}
 
       {GOOGLE_CLIENT_ID && (
         <>
-          <div className="flex justify-center mb-6">
-            <GoogleLogin
+          <div className="mb-5">
+            <GoogleAuthButton
               onSuccess={handleGoogleSuccess}
-              onError={() => setError("Google login failed. Please try again.")}
+              onError={() =>
+                setError("Google login failed. Please try again.")
+              }
+              text="continue_with"
+              disabled={isBusy}
             />
+            {googleLoading && (
+              <p className="mt-2.5 flex items-center justify-center gap-2 text-sm text-ink-secondary">
+                <SpinnerIcon className="h-3.5 w-3.5" />
+                Signing in with Google...
+              </p>
+            )}
           </div>
 
-          <div className="relative mb-6">
+          <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-200"></div>
+              <div className="w-full border-t border-line" />
             </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-white px-2 text-gray-500">
+            <div className="relative flex justify-center text-sm">
+              <span className="bg-surface px-3 text-ink-muted">
                 Or continue with email
               </span>
             </div>
@@ -109,40 +107,39 @@ const Login = () => {
         </>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700">
-            Email
-          </label>
-          <input
-            type="email"
-            placeholder="you@example.com"
-            className="w-full px-4 py-3 border border-gray-200 bg-white text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700">
-            Password
-          </label>
-          <input
-            type="password"
-            placeholder="Enter your password"
-            className="w-full px-4 py-3 border border-gray-200 bg-white text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </div>
-        <button
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          label="Email"
+          type="email"
+          name="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          disabled={isBusy}
+          required
+        />
+        <Input
+          label="Password"
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          placeholder="Enter your password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={isBusy}
+          required
+        />
+        <Button
           type="submit"
-          className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          disabled={loading}
+          variant="primary"
+          size="lg"
+          loading={loading}
+          disabled={isBusy}
+          className="w-full mt-2"
         >
           {loading ? "Logging in..." : "Log In"}
-        </button>
+        </Button>
       </form>
     </AuthLayout>
   );

@@ -1,13 +1,30 @@
 import { Navigate, Route, BrowserRouter as Router, Routes } from 'react-router-dom';
+import { clearSession, getStoredToken, isTokenExpired } from './config/api';
 import Home from './Pages/Home';
 import Login from './Pages/Login';
 import Signup from './Pages/Signup';
 import Welcome from './Pages/Welcome';
 
+const hasValidSession = () => {
+  const token = getStoredToken();
+  if (!token) return false;
+  if (isTokenExpired(token)) {
+    clearSession();
+    return false;
+  }
+  return true;
+};
+
 const ProtectedRoute = ({ children }) => {
-  const token = localStorage.getItem('token');
-  if (!token) {
+  if (!hasValidSession()) {
     return <Navigate to="/login" replace />;
+  }
+  return children;
+};
+
+const GuestRoute = ({ children }) => {
+  if (hasValidSession()) {
+    return <Navigate to="/home" replace />;
   }
   return children;
 };
@@ -17,8 +34,22 @@ function App() {
     <Router>
       <Routes>
         <Route path="/" element={<Welcome />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
+        <Route
+          path="/login"
+          element={
+            <GuestRoute>
+              <Login />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/signup"
+          element={
+            <GuestRoute>
+              <Signup />
+            </GuestRoute>
+          }
+        />
         <Route
           path="/home"
           element={

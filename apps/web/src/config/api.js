@@ -1,6 +1,8 @@
 const rawApiUrl = import.meta.env.VITE_API_URL;
 const API_URL = rawApiUrl !== undefined ? rawApiUrl : "http://localhost:5000";
 
+const AUTH_ENDPOINT_PREFIX = "/api/auth/";
+
 export const apiUrl = (path) => `${API_URL}${path}`;
 
 export class ApiError extends Error {
@@ -11,33 +13,81 @@ export class ApiError extends Error {
   }
 }
 
+export const getStoredToken = () => localStorage.getItem("token");
+
+export const saveSession = ({ token, user }) => {
+  if (token) {
+    localStorage.setItem("token", token);
+  }
+  if (user) {
+    localStorage.setItem("user", JSON.stringify(user));
+  }
+};
+
+export const clearSession = () => {
+  localStorage.removeItem("token");
+  localStorage.removeItem("user");
+};
+
+export const isTokenExpired = (token) => {
+  if (!token || typeof token !== "string") return true;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp !== "number") return false;
+    return Date.now() >= payload.exp * 1000;
+  } catch {
+    return false;
+  }
+};
+
 export const apiFetch = async (path, options = {}) => {
-  const token = localStorage.getItem("token");
+  const token = getStoredToken();
+  const isAuthEndpoint = path.startsWith(AUTH_ENDPOINT_PREFIX);
+
   const headers = {
     ...(options.body ? { "Content-Type": "application/json" } : {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(token && !isAuthEndpoint ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
 
-  const response = await fetch(apiUrl(path), {
-    ...options,
-    headers,
-  });
-
-  let data = {};
+  let response;
   try {
-    data = await response.json();
+    response = await fetch(apiUrl(path), {
+      ...options,
+      headers,
+    });
   } catch {
-    data = {};
+    throw new ApiError(
+      "Unable to reach the server. Please check your connection and try again.",
+      0,
+    );
   }
 
-  if (response.status === 401) {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  let data = {};
+  const contentType = response.headers?.get?.("content-type") || "";
+  if (!contentType || contentType.includes("application/json")) {
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+  }
+
+  if (response.status === 401 && !isAuthEndpoint) {
+    clearSession();
   }
 
   if (!response.ok) {
-    throw new ApiError(data.message || "Request failed", response.status);
+    const fallbackMessage =
+      response.status >= 500
+        ? "The server is temporarily unavailable. Please try again in a moment."
+        : "Request failed";
+    throw new ApiError(data.message || fallbackMessage, response.status);
   }
 
   return data;

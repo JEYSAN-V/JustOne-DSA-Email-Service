@@ -12,15 +12,40 @@ const userSchema = new mongoose.Schema(
 
     password: {
       type: String,
-      required: true,
       minlength: 6,
       select: false,
+      required() {
+        if (Array.isArray(this.providers) && this.providers.length > 0) {
+          return this.providers.includes('local');
+        }
+        return this.authProvider !== 'google';
+      },
+    },
+
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
     },
 
     authProvider: {
       type: String,
       enum: ['local', 'google'],
       default: 'local',
+    },
+
+    providers: {
+      type: [String],
+      enum: ['local', 'google'],
+      default() {
+        return [this.authProvider === 'google' ? 'google' : 'local'];
+      },
+    },
+
+    emailVerified: {
+      type: Boolean,
+      default: false,
     },
 
     paused: {

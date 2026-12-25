@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 
-const JWT_EXPIRES_IN = '1h';
+const JWT_EXPIRES_IN = '7d';
 
 const getJwtSecret = () => {
   if (!process.env.JWT_SECRET) {

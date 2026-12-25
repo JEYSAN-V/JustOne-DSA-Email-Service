@@ -1,4 +1,3 @@
-const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
@@ -10,9 +9,27 @@ const MIN_PASSWORD_LENGTH = 6;
 const normalizeEmail = (email) =>
   typeof email === 'string' ? email.trim().toLowerCase() : '';
 
+const getUserProviders = (user) => {
+  if (Array.isArray(user?.providers) && user.providers.length > 0) {
+    return [...new Set(user.providers)];
+  }
+  return [user?.authProvider === 'google' ? 'google' : 'local'];
+};
+
+const serializeAuthUser = (user) => {
+  const providers = getUserProviders(user);
+  return {
+    id: user._id,
+    email: user.email,
+    authProvider: user.authProvider || providers[0],
+    providers,
+    emailVerified: Boolean(user.emailVerified),
+  };
+};
+
 const getGoogleClient = () => {
   if (!process.env.GOOGLE_CLIENT_ID) {
-    throw new Error('GOOGLE_CLIENT_ID is not defined in environment variables');
+    return null;
   }
   return new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 };
@@ -39,19 +56,32 @@ const signup = async (req, res) => {
 
     const existingUser = await User.findOne({ email });
     if (existingUser) {
-      return res.status(400).json({ message: 'User already exists' });
+      const existingProviders = getUserProviders(existingUser);
+      if (!existingProviders.includes('local') && existingProviders.includes('google')) {
+        return res.status(409).json({
+          message:
+            'An account with this email already uses Google Sign-In. Please continue with Google.',
+        });
+      }
+      return res.status(409).json({ message: 'User already exists' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const user = new User({ email, password: hashedPassword, authProvider: 'local' });
+    const user = new User({
+      email,
+      password: hashedPassword,
+      authProvider: 'local',
+      providers: ['local'],
+      emailVerified: false,
+    });
     await user.save();
 
     const token = signToken(user._id);
 
     return res.status(201).json({
       token,
-      user: { id: user._id, email: user.email },
+      user: serializeAuthUser(user),
     });
   } catch (error) {
     if (error?.code === 11000) {
@@ -77,7 +107,18 @@ const login = async (req, res) => {
     const user =
       typeof query?.select === 'function' ? await query.select('+password') : await query;
 
-    if (!user || !user.password) {
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid credentials' });
+    }
+
+    const providers = getUserProviders(user);
+    if (!providers.includes('local') && providers.includes('google')) {
+      return res.status(400).json({
+        message: 'This account uses Google Sign-In. Please continue with Google.',
+      });
+    }
+
+    if (!user.password) {
       return res.status(400).json({ message: 'Invalid credentials' });
     }
 
@@ -90,7 +131,7 @@ const login = async (req, res) => {
 
     return res.json({
       token,
-      user: { id: user._id, email: user.email },
+      user: serializeAuthUser(user),
     });
   } catch (error) {
     // eslint-disable-next-line no-console
@@ -101,13 +142,19 @@ const login = async (req, res) => {
 
 // POST /api/auth/google
 const googleAuth = async (req, res) => {
-  try {
-    const token = req.body?.token;
-    if (!token) {
-      return res.status(400).json({ message: 'Google token is required' });
-    }
+  const token = req.body?.token;
+  if (!token) {
+    return res.status(400).json({ message: 'Google token is required' });
+  }
 
-    const client = getGoogleClient();
+  const client = getGoogleClient();
+  if (!client) {
+    return res
+      .status(503)
+      .json({ message: 'Google sign-in is not configured on the server' });
+  }
+
+  try {
     const ticket = await client.verifyIdToken({
       idToken: token,
       audience: process.env.GOOGLE_CLIENT_ID,
@@ -115,31 +162,83 @@ const googleAuth = async (req, res) => {
 
     const payload = ticket.getPayload();
     const email = normalizeEmail(payload?.email);
-    if (!email || payload?.email_verified === false) {
-      return res.status(400).json({ message: 'Failed to retrieve verified email from Google' });
+    const googleId = typeof payload?.sub === 'string' ? payload.sub.trim() : '';
+
+    if (!email || !payload?.email_verified || !googleId) {
+      return res
+        .status(400)
+        .json({ message: 'Failed to retrieve verified email from Google' });
     }
 
-    let user = await User.findOne({ email });
+    let user = await User.findOne({ googleId });
 
     if (!user) {
-      const randomPassword = crypto.randomBytes(32).toString('hex');
-      const hashedPassword = await bcrypt.hash(randomPassword, 10);
+      user = await User.findOne({ email });
 
-      user = new User({
-        email,
-        password: hashedPassword,
-        authProvider: 'google',
-      });
-      await user.save();
+      if (user) {
+        const providers = getUserProviders(user);
+        if (user.googleId && user.googleId !== googleId) {
+          return res.status(409).json({
+            message: 'This email is already linked to a different Google account.',
+          });
+        }
+
+        const isLegacyGoogleUser = !user.googleId && providers.includes('google');
+        const isVerifiedAccount = Boolean(user.emailVerified);
+
+        if (!isLegacyGoogleUser && !isVerifiedAccount) {
+          // Verified Google proves inbox ownership: replace the untrusted local
+          // password atomically so any pre-registered password can no longer log in.
+          user = await User.findByIdAndUpdate(
+            user._id,
+            {
+              $set: {
+                googleId,
+                authProvider: 'google',
+                providers: ['google'],
+                emailVerified: true,
+              },
+              $unset: { password: '' },
+            },
+            { new: true }
+          );
+          if (!user) {
+            return res.status(404).json({
+              message: 'Account not found. Please try signing in again.',
+            });
+          }
+        } else {
+          user.googleId = googleId;
+          user.providers = [...new Set([...providers, 'google'])];
+          user.emailVerified = true;
+          if (typeof user.save === 'function') {
+            await user.save();
+          }
+        }
+      } else {
+        user = new User({
+          email,
+          googleId,
+          authProvider: 'google',
+          providers: ['google'],
+          emailVerified: true,
+        });
+        await user.save();
+      }
     }
 
     const jwtToken = signToken(user._id);
 
     return res.json({
       token: jwtToken,
-      user: { id: user._id, email: user.email },
+      user: serializeAuthUser(user),
     });
   } catch (error) {
+    if (error?.code === 11000) {
+      return res
+        .status(409)
+        .json({ message: 'Account already exists. Please try signing in again.' });
+    }
     // eslint-disable-next-line no-console
     console.error('Google auth error:', error);
     return res.status(400).json({ message: 'Google login failed' });
@@ -150,4 +249,6 @@ module.exports = {
   signup,
   login,
   googleAuth,
+  getUserProviders,
+  serializeAuthUser,
 };

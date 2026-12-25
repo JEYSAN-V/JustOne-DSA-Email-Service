@@ -1,16 +1,23 @@
 const User = require('../models/User');
+const { getUserProviders } = require('./authController');
 
-const formatUserProfile = (user) => ({
-  id: user._id,
-  email: user.email,
-  paused: Boolean(user.paused),
-  platforms: ['leetcode', 'gfg'],
-  schedule: '06:30 IST',
-  lastSent: {
-    leetcode: user.lastSent?.leetcode || null,
-    gfg: user.lastSent?.gfg || null,
-  },
-});
+const formatUserProfile = (user) => {
+  const providers = getUserProviders(user);
+  return {
+    id: user._id,
+    email: user.email,
+    paused: Boolean(user.paused),
+    authProvider: user.authProvider || providers[0],
+    providers,
+    emailVerified: Boolean(user.emailVerified),
+    platforms: ['leetcode', 'gfg'],
+    schedule: '06:30 IST',
+    lastSent: {
+      leetcode: user.lastSent?.leetcode || null,
+      gfg: user.lastSent?.gfg || null,
+    },
+  };
+};
 
 // GET /api/user/me
 const getMe = async (req, res) => {
